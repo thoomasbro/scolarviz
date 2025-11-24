@@ -1,9 +1,20 @@
 DATASETS = {
-    "geolocalisation": "https://www.data.gouv.fr/fr/datasets/r/55f9a875-9923-423f-8a29-0d72ad839620", # This is a guess, I should verify the exact CSV URL if possible, but for now I'll use placeholders or try to find the CSV url from the page if I can.
-    # Actually, the user gave the dataset page URL. I should probably use a library to fetch the CSV url or just put the page URL for now and let the user know.
-    # Better yet, I will put the page URLs in comments and try to find the direct links if I can, or just structure the code to handle them.
-    
-    # For now, I will just list the dataset pages as provided by the user.
+    "geolocalisation": "https://data.education.gouv.fr/api/explore/v2.1/catalog/datasets/fr-en-adresse-et-geolocalisation-etablissements-premier-et-second-degre/exports/parquet?lang=fr&timezone=Europe%2FBerlin", 
+    "iva_colleges": "https://data.education.gouv.fr/api/explore/v2.1/catalog/datasets/fr-en-indicateurs-valeur-ajoutee-colleges/exports/parquet?lang=fr&timezone=Europe%2FBerlin",
+    "iva_lycees": "https://data.education.gouv.fr/api/explore/v2.1/catalog/datasets/fr-en-indicateurs-de-resultat-des-lycees-gt_v2/exports/parquet?lang=fr&timezone=Europe%2FBerlin",
+    "ips_ecoles": 'https://data.education.gouv.fr/api/explore/v2.1/catalog/datasets/fr-en-ips-ecoles-ap2022/exports/parquet?lang=fr&timezone=Europe%2FBerlin',
+    "ips_colleges": 'https://data.education.gouv.fr/api/explore/v2.1/catalog/datasets/fr-en-ips-colleges-ap2023/exports/parquet?lang=fr&timezone=Europe%2FBerlin', 
+    "ips_lycees": 'https://data.education.gouv.fr/api/explore/v2.1/catalog/datasets/fr-en-ips-lycees-ap2023/exports/parquet?lang=fr&timezone=Europe%2FBerlin',
+    "effectifs_ecoles": "https://data.education.gouv.fr/api/explore/v2.1/catalog/datasets/fr-en-ecoles-effectifs-nb_classes/exports/parquet?lang=fr&timezone=Europe%2FBerlin",
+    "effectifs_lycees": "https://data.education.gouv.fr/api/explore/v2.1/catalog/datasets/fr-en-lycee_gt-effectifs-niveau-sexe-lv/exports/parquet?lang=fr&timezone=Europe%2FBerlin",
+    "effectifs_colleges": "https://data.education.gouv.fr/api/explore/v2.1/catalog/datasets/fr-en-college-effectifs-niveau-sexe-lv/exports/parquet?lang=fr&timezone=Europe%2FBerlin",
+    "personnels_1d" : "https://data.education.gouv.fr/api/explore/v2.1/catalog/datasets/fr-en-indicateurs_personnels_etablissements1d/exports/parquet?lang=fr&timezone=Europe%2FBerlin",
+    "personnels_2d" : "https://data.education.gouv.fr/api/explore/v2.1/catalog/datasets/fr-en-indicateurs_personnels_etablissements2d/exports/parquet?lang=fr&timezone=Europe%2FBerlin",
+    "dnb": "https://data.education.gouv.fr/api/explore/v2.1/catalog/datasets/fr-en-dnb-par-etablissement/exports/parquet?lang=fr&timezone=Europe%2FBerlin",
+
+}
+
+DATASET_PAGES = {
     "geolocalisation_page": "https://www.data.gouv.fr/datasets/adresse-et-geolocalisation-des-etablissements-denseignement-des-premier-et-second-degres/",
     "iva_colleges_page": "https://www.data.gouv.fr/datasets/indicateurs-de-valeur-ajoutee-des-colleges/",
     "iva_lycees_page": "https://www.data.gouv.fr/datasets/indicateurs-de-valeur-ajoutee-des-lycees-denseignement-general-et-technologique-2/",
