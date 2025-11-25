@@ -14,5 +14,15 @@ services:
       - postgres_data:/var/lib/postgresql/data
       - ./scripts/init_db:/docker-entrypoint-initdb.d
 
+  dbhub:
+    image: bytebase/dbhub
+    container_name: dbhub
+    init: true
+    ports:
+      - "8080:8080"
+    command: --transport http --port 8080 --dsn "postgres://postgres:postgres@db:5432/scolarviz?sslmode=disable"
+    depends_on:
+      - db
+
 volumes:
   postgres_data:
