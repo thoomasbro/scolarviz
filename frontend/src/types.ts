@@ -26,3 +26,17 @@ export interface School {
   lng: number;
   stats: SchoolStats;
 }
+
+export interface Cluster {
+  id: string;
+  lat: number;
+  lng: number;
+  count: number;
+  expansionZoom?: number;
+}
+
+export type MapItem = School | Cluster;
+
+export function isCluster(item: MapItem): item is Cluster {
+  return (item as Cluster).count !== undefined;
+}

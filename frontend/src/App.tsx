@@ -4,10 +4,10 @@ import initSqlJs, { type Database } from 'sql.js';
 import { SchoolMap } from './components/Map';
 import { SchoolCard } from './components/SchoolCard';
 import { StatsChart } from './components/StatsChart';
-import { SchoolType, type School } from './types';
+import { SchoolType, type School, type MapItem, type Cluster } from './types';
 
 function App() {
-  const [schools, setSchools] = useState<School[]>([]);
+  const [mapItems, setMapItems] = useState<MapItem[]>([]);
   const [selectedSchools, setSelectedSchools] = useState<School[]>([]);
   const [mapCenter] = useState<[number, number]>([46.603354, 1.888334]); // Center of France
   const [mapZoom] = useState(6);
@@ -33,49 +33,103 @@ function App() {
     loadDb();
   }, []);
 
-  const handleBoundsChange = useCallback((bounds: { north: number, south: number, east: number, west: number }) => {
+  const handleBoundsChange = useCallback((bounds: { north: number, south: number, east: number, west: number, zoom: number }) => {
     if (!db) return;
 
     try {
-      // Query schools within bounds using standard indexes
-      // We limit to 500 to avoid rendering too many markers
-      const stmt = db.prepare(`
-        SELECT * 
-        FROM schools
-        WHERE lat BETWEEN $minLat AND $maxLat
-          AND lng BETWEEN $minLng AND $maxLng
-        LIMIT 500
-      `);
+      const zoom = bounds.zoom;
+      const CLUSTER_THRESHOLD = 11; // Zoom level to switch from clusters to points
 
-      stmt.bind({
-        $minLng: bounds.west,
-        $maxLng: bounds.east,
-        $minLat: bounds.south,
-        $maxLat: bounds.north
-      });
+      if (zoom < CLUSTER_THRESHOLD) {
+        // Grid Clustering Strategy
+        // Calculate grid size based on zoom
+        // At zoom 6, we want maybe 50km grid. At zoom 10, 2km grid.
+        // Simple heuristic: 0.5 degrees at zoom 6, halving every zoom?
+        // Let's try a fixed number of cells per viewport, e.g. 20x20
+        const latSpan = bounds.north - bounds.south;
+        const lngSpan = bounds.east - bounds.west;
+        // Reduce grid density to avoid clutter when zoomed out
+        const GRID_CELLS = 12; 
+        const stepLat = latSpan / GRID_CELLS;
+        const stepLng = lngSpan / GRID_CELLS;
 
-      const newSchools: School[] = [];
-      while (stmt.step()) {
-        const row = stmt.getAsObject();
-        newSchools.push({
-          id: row['id'] as string,
-          name: row['name'] as string,
-          type: row['type'] as SchoolType,
-          sector: row['sector'] as string,
-          address: row['address'] as string,
-          lat: row['lat'] as number,
-          lng: row['lng'] as number,
-          stats: {
-            ips: row['ips'] as number,
-            reussiteExamen: row['reussiteExamen'] as number,
-            valeurAjoutee: row['valeurAjoutee'] as number,
-            effectifs: row['effectifs'] as number,
-            personnel: row['personnel'] as number
-          }
+        const stmt = db.prepare(`
+          SELECT 
+            count(*) as count,
+            avg(lat) as lat,
+            avg(lng) as lng,
+            min(id) as id
+          FROM schools
+          WHERE lat BETWEEN $minLat AND $maxLat
+            AND lng BETWEEN $minLng AND $maxLng
+          GROUP BY 
+            CAST((lat - $minLat) / $stepLat AS INTEGER),
+            CAST((lng - $minLng) / $stepLng AS INTEGER)
+        `);
+
+        stmt.bind({
+          $minLng: bounds.west,
+          $maxLng: bounds.east,
+          $minLat: bounds.south,
+          $maxLat: bounds.north,
+          $stepLat: stepLat,
+          $stepLng: stepLng
         });
+
+        const newClusters: Cluster[] = [];
+        while (stmt.step()) {
+          const row = stmt.getAsObject();
+          newClusters.push({
+            id: `cluster-${row['id']}`,
+            lat: row['lat'] as number,
+            lng: row['lng'] as number,
+            count: row['count'] as number,
+            expansionZoom: zoom + 2 // Naive expansion zoom
+          });
+        }
+        stmt.free();
+        setMapItems(newClusters);
+
+      } else {
+        // Individual Points Strategy
+        const stmt = db.prepare(`
+          SELECT * 
+          FROM schools
+          WHERE lat BETWEEN $minLat AND $maxLat
+            AND lng BETWEEN $minLng AND $maxLng
+          LIMIT 2000 -- Safety limit
+        `);
+
+        stmt.bind({
+          $minLng: bounds.west,
+          $maxLng: bounds.east,
+          $minLat: bounds.south,
+          $maxLat: bounds.north
+        });
+
+        const newSchools: School[] = [];
+        while (stmt.step()) {
+          const row = stmt.getAsObject();
+          newSchools.push({
+            id: row['id'] as string,
+            name: row['name'] as string,
+            type: row['type'] as SchoolType,
+            sector: row['sector'] as string,
+            address: row['address'] as string,
+            lat: row['lat'] as number,
+            lng: row['lng'] as number,
+            stats: {
+              ips: row['ips'] as number,
+              reussiteExamen: row['reussiteExamen'] as number,
+              valeurAjoutee: row['valeurAjoutee'] as number,
+              effectifs: row['effectifs'] as number,
+              personnel: row['personnel'] as number
+            }
+          });
+        }
+        stmt.free();
+        setMapItems(newSchools);
       }
-      stmt.free();
-      setSchools(newSchools);
     } catch (err) {
       console.error("Query failed", err);
     }
@@ -89,7 +143,8 @@ function App() {
         north: 51.5,
         south: 41.0,
         east: 10.0,
-        west: -5.5
+        west: -5.5,
+        zoom: 6
       });
     }
   }, [db, handleBoundsChange]);
@@ -149,7 +204,7 @@ function App() {
           <SchoolMap 
             center={mapCenter} 
             zoom={mapZoom} 
-            schools={schools}
+            items={mapItems}
             selectedSchools={selectedSchools}
             onSelectSchool={handleToggleSelect}
             onBoundsChange={handleBoundsChange}

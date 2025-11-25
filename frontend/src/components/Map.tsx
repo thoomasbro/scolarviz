@@ -1,19 +1,19 @@
 import React, { useEffect } from 'react';
 import { MapContainer, TileLayer, Marker, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
-import { SchoolType, type School } from '../types';
+import { SchoolType, type School, type MapItem, isCluster } from '../types';
 
 interface MapProps {
   center: [number, number];
   zoom: number;
-  schools: School[];
+  items: MapItem[];
   selectedSchools: School[];
   onSelectSchool: (school: School) => void;
-  onBoundsChange?: (bounds: { north: number, south: number, east: number, west: number }) => void;
+  onBoundsChange?: (bounds: { north: number, south: number, east: number, west: number, zoom: number }) => void;
 }
 
 // Component to handle map movement events
-const MapEventHandler: React.FC<{ onBoundsChange?: (bounds: { north: number, south: number, east: number, west: number }) => void }> = ({ onBoundsChange }) => {
+const MapEventHandler: React.FC<{ onBoundsChange?: (bounds: { north: number, south: number, east: number, west: number, zoom: number }) => void }> = ({ onBoundsChange }) => {
   const map = useMapEvents({
     moveend: () => {
       if (onBoundsChange) {
@@ -23,6 +23,7 @@ const MapEventHandler: React.FC<{ onBoundsChange?: (bounds: { north: number, sou
           south: bounds.getSouth(),
           east: bounds.getEast(),
           west: bounds.getWest(),
+          zoom: map.getZoom(),
         });
       }
     },
@@ -85,7 +86,36 @@ const createCustomIcon = (type: SchoolType, isSelected: boolean) => {
   });
 };
 
-export const SchoolMap: React.FC<MapProps> = ({ center, zoom, schools, selectedSchools, onSelectSchool, onBoundsChange }) => {
+const createClusterIcon = (count: number) => {
+  const size = 40;
+  const iconHtml = `
+    <div style="
+      width: ${size}px;
+      height: ${size}px;
+      background-color: rgba(51, 65, 85, 0.8);
+      border-radius: 50%;
+      color: white;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      font-weight: bold;
+      font-size: 14px;
+      border: 2px solid white;
+      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+    ">
+      ${count}
+    </div>
+  `;
+
+  return L.divIcon({
+    html: iconHtml,
+    className: 'custom-cluster-icon',
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size / 2],
+  });
+};
+
+export const SchoolMap: React.FC<MapProps> = ({ center, zoom, items, selectedSchools, onSelectSchool, onBoundsChange }) => {
   return (
     <MapContainer 
       center={center} 
@@ -100,18 +130,29 @@ export const SchoolMap: React.FC<MapProps> = ({ center, zoom, schools, selectedS
       <MapController center={center} zoom={zoom} />
       <MapEventHandler onBoundsChange={onBoundsChange} />
       
-      {schools.map((school) => {
-        const isSelected = selectedSchools.some(s => s.id === school.id);
-        return (
-          <Marker 
-            key={school.id} 
-            position={[school.lat, school.lng]}
-            icon={createCustomIcon(school.type, isSelected)}
-            eventHandlers={{
-              click: () => onSelectSchool(school)
-            }}
-          />
-        );
+      {items.map((item) => {
+        if (isCluster(item)) {
+          return (
+            <Marker
+              key={item.id}
+              position={[item.lat, item.lng]}
+              icon={createClusterIcon(item.count)}
+            />
+          );
+        } else {
+          const school = item as School;
+          const isSelected = selectedSchools.some(s => s.id === school.id);
+          return (
+            <Marker 
+              key={school.id} 
+              position={[school.lat, school.lng]}
+              icon={createCustomIcon(school.type, isSelected)}
+              eventHandlers={{
+                click: () => onSelectSchool(school)
+              }}
+            />
+          );
+        }
       })}
     </MapContainer>
   );
