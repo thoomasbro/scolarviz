@@ -1,17 +1,16 @@
 DATASETS = {
-    "geolocalisation": "https://data.education.gouv.fr/api/explore/v2.1/catalog/datasets/fr-en-adresse-et-geolocalisation-etablissements-premier-et-second-degre/exports/parquet?lang=fr&timezone=Europe%2FBerlin", 
+    "geolocalisation": "https://data.education.gouv.fr/api/explore/v2.1/catalog/datasets/fr-en-adresse-et-geolocalisation-etablissements-premier-et-second-degre/exports/parquet?lang=fr&timezone=Europe%2FBerlin",
     "iva_colleges": "https://data.education.gouv.fr/api/explore/v2.1/catalog/datasets/fr-en-indicateurs-valeur-ajoutee-colleges/exports/parquet?lang=fr&timezone=Europe%2FBerlin",
     "iva_lycees": "https://data.education.gouv.fr/api/explore/v2.1/catalog/datasets/fr-en-indicateurs-de-resultat-des-lycees-gt_v2/exports/parquet?lang=fr&timezone=Europe%2FBerlin",
-    "ips_ecoles": 'https://data.education.gouv.fr/api/explore/v2.1/catalog/datasets/fr-en-ips-ecoles-ap2022/exports/parquet?lang=fr&timezone=Europe%2FBerlin',
-    "ips_colleges": 'https://data.education.gouv.fr/api/explore/v2.1/catalog/datasets/fr-en-ips-colleges-ap2023/exports/parquet?lang=fr&timezone=Europe%2FBerlin', 
-    "ips_lycees": 'https://data.education.gouv.fr/api/explore/v2.1/catalog/datasets/fr-en-ips-lycees-ap2023/exports/parquet?lang=fr&timezone=Europe%2FBerlin',
+    "ips_ecoles": "https://data.education.gouv.fr/api/explore/v2.1/catalog/datasets/fr-en-ips-ecoles-ap2022/exports/parquet?lang=fr&timezone=Europe%2FBerlin",
+    "ips_colleges": "https://data.education.gouv.fr/api/explore/v2.1/catalog/datasets/fr-en-ips-colleges-ap2023/exports/parquet?lang=fr&timezone=Europe%2FBerlin",
+    "ips_lycees": "https://data.education.gouv.fr/api/explore/v2.1/catalog/datasets/fr-en-ips-lycees-ap2023/exports/parquet?lang=fr&timezone=Europe%2FBerlin",
     "effectifs_ecoles": "https://data.education.gouv.fr/api/explore/v2.1/catalog/datasets/fr-en-ecoles-effectifs-nb_classes/exports/parquet?lang=fr&timezone=Europe%2FBerlin",
     "effectifs_lycees": "https://data.education.gouv.fr/api/explore/v2.1/catalog/datasets/fr-en-lycee_gt-effectifs-niveau-sexe-lv/exports/parquet?lang=fr&timezone=Europe%2FBerlin",
     "effectifs_colleges": "https://data.education.gouv.fr/api/explore/v2.1/catalog/datasets/fr-en-college-effectifs-niveau-sexe-lv/exports/parquet?lang=fr&timezone=Europe%2FBerlin",
-    "personnels_1d" : "https://data.education.gouv.fr/api/explore/v2.1/catalog/datasets/fr-en-indicateurs_personnels_etablissements1d/exports/parquet?lang=fr&timezone=Europe%2FBerlin",
-    "personnels_2d" : "https://data.education.gouv.fr/api/explore/v2.1/catalog/datasets/fr-en-indicateurs_personnels_etablissements2d/exports/parquet?lang=fr&timezone=Europe%2FBerlin",
+    "personnels_1d": "https://data.education.gouv.fr/api/explore/v2.1/catalog/datasets/fr-en-indicateurs_personnels_etablissements1d/exports/parquet?lang=fr&timezone=Europe%2FBerlin",
+    "personnels_2d": "https://data.education.gouv.fr/api/explore/v2.1/catalog/datasets/fr-en-indicateurs_personnels_etablissements2d/exports/parquet?lang=fr&timezone=Europe%2FBerlin",
     "dnb": "https://data.education.gouv.fr/api/explore/v2.1/catalog/datasets/fr-en-dnb-par-etablissement/exports/parquet?lang=fr&timezone=Europe%2FBerlin",
-
 }
 
 DATASET_PAGES = {
@@ -25,5 +24,5 @@ DATASET_PAGES = {
     "effectifs_colleges_page": "https://www.data.gouv.fr/datasets/effectifs-deleves-par-niveau-sexe-langues-vivantes-1-et-2-les-plus-frequentes-par-college-date-dobservation-au-debut-du-mois-doctobre-chaque-annee/",
     "bac_page": "https://www.data.gouv.fr/datasets/reussite-au-baccalaureat-selon-lorigine-sociale/",
     "dnb_page": "https://www.data.gouv.fr/datasets/resultats-detailles-au-dnb/",
-    "personnels_page": "https://www.data.gouv.fr/datasets/les-personnels-dans-les-etablissements-du-second-degre/"
+    "personnels_page": "https://www.data.gouv.fr/datasets/les-personnels-dans-les-etablissements-du-second-degre/",
 }
