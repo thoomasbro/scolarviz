@@ -1,66 +1,98 @@
-import { useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import 'leaflet/dist/leaflet.css';
+import initSqlJs, { type Database } from 'sql.js';
 import { SchoolMap } from './components/Map';
 import { SchoolCard } from './components/SchoolCard';
 import { StatsChart } from './components/StatsChart';
 import { SchoolType, type School } from './types';
 
-// Mock data
-const MOCK_SCHOOLS: School[] = [
-  {
-    id: '1',
-    name: 'Lycée Louis Le Grand',
-    type: SchoolType.LYCEE,
-    sector: 'public',
-    address: '123 Rue Saint-Jacques, 75005 Paris',
-    lat: 48.8477,
-    lng: 2.3442,
-    stats: {
-      ips: 145.2,
-      reussiteExamen: 99.8,
-      valeurAjoutee: 2.5,
-      effectifs: 1800,
-      personnel: 150
-    }
-  },
-  {
-    id: '2',
-    name: 'Collège Henri IV',
-    type: SchoolType.COLLEGE,
-    sector: 'public',
-    address: '23 Rue Clovis, 75005 Paris',
-    lat: 48.8453,
-    lng: 2.3488,
-    stats: {
-      ips: 142.5,
-      reussiteExamen: 98.5,
-      valeurAjoutee: 3.1,
-      effectifs: 1200,
-      personnel: 100
-    }
-  },
-  {
-    id: '3',
-    name: 'Ecole Primaire Victor Hugo',
-    type: SchoolType.PRIMAIRE,
-    sector: 'public',
-    address: '10 Rue Victor Hugo, 75005 Paris',
-    lat: 48.8460,
-    lng: 2.3450,
-    stats: {
-      ips: 110.0,
-      reussiteExamen: 0, // Not applicable
-      valeurAjoutee: 0,
-      effectifs: 300,
-      personnel: 20
-    }
-  }
-];
-
 function App() {
+  const [schools, setSchools] = useState<School[]>([]);
   const [selectedSchools, setSelectedSchools] = useState<School[]>([]);
-  const [mapCenter] = useState<[number, number]>([48.8465, 2.3460]);
-  const [mapZoom] = useState(15);
+  const [mapCenter] = useState<[number, number]>([46.603354, 1.888334]); // Center of France
+  const [mapZoom] = useState(6);
+  const [loading, setLoading] = useState(true);
+  const [db, setDb] = useState<Database | null>(null);
+
+  useEffect(() => {
+    const loadDb = async () => {
+      try {
+        const SQL = await initSqlJs({
+          locateFile: (file: string) => `/${file}`
+        });
+        const response = await fetch('/etablissements.sqlite');
+        const buf = await response.arrayBuffer();
+        const database = new SQL.Database(new Uint8Array(buf));
+        setDb(database);
+        setLoading(false);
+      } catch (err) {
+        console.error("Failed to load DB", err);
+        setLoading(false);
+      }
+    };
+    loadDb();
+  }, []);
+
+  const handleBoundsChange = useCallback((bounds: { north: number, south: number, east: number, west: number }) => {
+    if (!db) return;
+
+    try {
+      // Query schools within bounds using standard indexes
+      // We limit to 500 to avoid rendering too many markers
+      const stmt = db.prepare(`
+        SELECT * 
+        FROM schools
+        WHERE lat BETWEEN $minLat AND $maxLat
+          AND lng BETWEEN $minLng AND $maxLng
+        LIMIT 500
+      `);
+
+      stmt.bind({
+        $minLng: bounds.west,
+        $maxLng: bounds.east,
+        $minLat: bounds.south,
+        $maxLat: bounds.north
+      });
+
+      const newSchools: School[] = [];
+      while (stmt.step()) {
+        const row = stmt.getAsObject();
+        newSchools.push({
+          id: row['id'] as string,
+          name: row['name'] as string,
+          type: row['type'] as SchoolType,
+          sector: row['sector'] as string,
+          address: row['address'] as string,
+          lat: row['lat'] as number,
+          lng: row['lng'] as number,
+          stats: {
+            ips: row['ips'] as number,
+            reussiteExamen: row['reussiteExamen'] as number,
+            valeurAjoutee: row['valeurAjoutee'] as number,
+            effectifs: row['effectifs'] as number,
+            personnel: row['personnel'] as number
+          }
+        });
+      }
+      stmt.free();
+      setSchools(newSchools);
+    } catch (err) {
+      console.error("Query failed", err);
+    }
+  }, [db]);
+
+  useEffect(() => {
+    if (db) {
+      // Initial query for France
+      // eslint-disable-next-line
+      handleBoundsChange({
+        north: 51.5,
+        south: 41.0,
+        east: 10.0,
+        west: -5.5
+      });
+    }
+  }, [db, handleBoundsChange]);
 
   const handleToggleSelect = (school: School) => {
     setSelectedSchools(prev => {
@@ -109,14 +141,20 @@ function App() {
 
       {/* Map */}
       <div className="flex-1 h-full relative">
-        <SchoolMap 
-          center={mapCenter} 
-          zoom={mapZoom} 
-          schools={MOCK_SCHOOLS} 
-          selectedSchools={selectedSchools} 
-          onSelectSchool={handleToggleSelect}
-          onBoundsChange={() => {}}
-        />
+        {loading ? (
+          <div className="flex items-center justify-center h-full text-slate-500">
+            Chargement des données...
+          </div>
+        ) : (
+          <SchoolMap 
+            center={mapCenter} 
+            zoom={mapZoom} 
+            schools={schools}
+            selectedSchools={selectedSchools}
+            onSelectSchool={handleToggleSelect}
+            onBoundsChange={handleBoundsChange}
+          />
+        )}
       </div>
     </div>
   );

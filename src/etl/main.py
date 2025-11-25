@@ -3,6 +3,7 @@ import logging
 
 from etl.constants import DATASETS
 from etl.db import get_db_engine
+from etl.export import export_to_sqlite
 from etl.loader import load_dataset
 from etl.transform import transform_data
 
@@ -14,12 +15,9 @@ def main():
     parser = argparse.ArgumentParser(description="Scolarviz ETL Process")
     parser.add_argument(
         "--step",
-        choices=["load", "transform", "all"],
+        choices=["load", "transform", "export", "all"],
         default="all",
-        help=(
-            "Step to run: 'load' (extract/load), "
-            "'transform' (consolidate), or 'all' (default)"
-        ),
+        help=("Step to run: 'load', 'transform', 'export', or 'all' (default)"),
     )
     args = parser.parse_args()
 
@@ -49,6 +47,13 @@ def main():
             transform_data(engine)
         else:
             logger.info("Skipping Transformation step.")
+
+        # 3. Export (SQLite)
+        if args.step in ["export", "all"]:
+            logger.info("--- Starting Export ---")
+            export_to_sqlite(engine)
+        else:
+            logger.info("Skipping Export step.")
 
     except Exception as e:
         logger.critical(f"ETL process failed: {e}")

@@ -1,0 +1,141 @@
+import logging
+import sqlite3
+from pathlib import Path
+
+import geopandas as gpd
+import pandas as pd
+
+logger = logging.getLogger(__name__)
+
+
+def clean_percentage(val):
+    if pd.isna(val):
+        return 0.0
+    if isinstance(val, (int, float)):
+        return float(val)
+    if isinstance(val, str):
+        # Replace comma with dot, remove %
+        val = val.replace(",", ".").replace("%", "").strip()
+        try:
+            return float(val)
+        except ValueError:
+            return 0.0
+    return 0.0
+
+
+def export_to_sqlite(
+    engine, output_path: str = "frontend/public/etablissements.sqlite"
+):
+    logger.info("Starting export to SQLite...")
+
+    # Read from PostGIS
+    query = "SELECT * FROM etablissements WHERE geometry IS NOT NULL"
+    gdf = gpd.read_postgis(query, engine, geom_col="geometry")
+
+    logger.info(f"Loaded {len(gdf)} rows from database.")
+
+    # Normalize data (same as before)
+    def map_type(nature):
+        if not nature:
+            return "AUTRE"
+        nature = nature.upper()
+        if "ECOLE" in nature:
+            return "PRIMAIRE"
+        elif "COLLEGE" in nature:
+            return "COLLEGE"
+        elif "LYCEE" in nature:
+            return "LYCEE"
+        return "AUTRE"
+
+    gdf["type"] = gdf["type_etablissement"].apply(map_type)
+
+    def map_sector(secteur):
+        if not secteur:
+            return "public"
+        return "prive" if "privé" in secteur.lower() else "public"
+
+    gdf["sector"] = gdf["secteur"].apply(map_sector)
+
+    gdf["address"] = (
+        gdf["adresse"].fillna("")
+        + ", "
+        + gdf["code_postal"].fillna("")
+        + " "
+        + gdf["commune"].fillna("")
+    )
+
+    gdf["ips"] = gdf["ips"].fillna(0)
+    gdf["effectifs"] = gdf["effectifs"].fillna(0)
+    gdf["etp_enseignants"] = gdf["etp_enseignants"].fillna(0)
+
+    gdf["reussiteExamen"] = 0.0
+    mask_college = gdf["type"] == "COLLEGE"
+    mask_lycee = gdf["type"] == "LYCEE"
+
+    if "taux_reussite_dnb" in gdf.columns:
+        gdf["taux_reussite_dnb"] = gdf["taux_reussite_dnb"].apply(clean_percentage)
+        gdf.loc[mask_college, "reussiteExamen"] = gdf.loc[
+            mask_college, "taux_reussite_dnb"
+        ].fillna(0)
+
+    if "taux_reussite_bac" in gdf.columns:
+        gdf["taux_reussite_bac"] = gdf["taux_reussite_bac"].apply(clean_percentage)
+        gdf.loc[mask_lycee, "reussiteExamen"] = gdf.loc[
+            mask_lycee, "taux_reussite_bac"
+        ].fillna(0)
+
+    gdf["valeurAjoutee"] = 0.0
+
+    # Select columns
+    cols_to_keep = [
+        "uai",
+        "nom",
+        "type",
+        "sector",
+        "address",
+        "latitude",
+        "longitude",
+        "ips",
+        "reussiteExamen",
+        "valeurAjoutee",
+        "effectifs",
+        "etp_enseignants",
+    ]
+
+    rename_map = {
+        "uai": "id",
+        "nom": "name",
+        "latitude": "lat",
+        "longitude": "lng",
+        "etp_enseignants": "personnel",
+    }
+
+    df_export = gdf[cols_to_keep].rename(columns=rename_map)
+
+    # Ensure output directory exists
+    output_file = Path(output_path)
+    output_file.parent.mkdir(parents=True, exist_ok=True)
+
+    # Remove existing file
+    if output_file.exists():
+        output_file.unlink()
+
+    # Connect to SQLite
+    conn = sqlite3.connect(output_file)
+
+    # Write table
+    df_export.to_sql("schools", conn, index=False)
+
+    # Create standard indexes for bounding box queries
+    # RTree is not supported in the default sql.js build,
+    # so we use standard B-Tree indexes.
+    logger.info("Creating indexes...")
+    cursor = conn.cursor()
+
+    cursor.execute("CREATE INDEX idx_lat ON schools(lat)")
+    cursor.execute("CREATE INDEX idx_lng ON schools(lng)")
+
+    conn.commit()
+    conn.close()
+
+    logger.info(f"Exported to SQLite: {output_file}")

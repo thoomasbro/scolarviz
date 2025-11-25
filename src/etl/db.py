@@ -1,6 +1,6 @@
 from sqlalchemy import create_engine
 
-from src.etl.config import load_config
+from etl.config import load_config
 
 
 def get_db_engine():
