@@ -10,16 +10,29 @@ logger = logging.getLogger(__name__)
 def get_latest_data(df, group_col, date_col):
     """
     Sorts by date and keeps the latest entry for each group.
+    Tries to parse as datetime, falls back to string sorting.
     """
     if df.empty:
         return df
 
-    # Convert to datetime to handle mixed types (str vs date)
-    df[date_col] = pd.to_datetime(df[date_col], errors="coerce")
+    # Work on a copy to avoid side effects
+    df = df.copy()
 
-    # Ensure date column is sortable (handle potential mixed types or NaNs)
-    df = df.sort_values(date_col, ascending=False)
-    return df.drop_duplicates(subset=[group_col])
+    # Try to convert to datetime
+    temp_dates = pd.to_datetime(df[date_col], errors="coerce")
+
+    # If we have valid dates for everything, use them
+    if temp_dates.notna().all():
+        df["_sort_key"] = temp_dates
+    else:
+        # Fallback to string sorting
+        df["_sort_key"] = df[date_col].astype(str)
+
+    # Sort by the key
+    df = df.sort_values("_sort_key", ascending=False)
+
+    # Keep latest
+    return df.drop_duplicates(subset=[group_col]).drop(columns=["_sort_key"])
 
 
 def transform_data(engine):
