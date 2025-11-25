@@ -84,6 +84,21 @@ def export_to_sqlite(
             mask_lycee, "taux_reussite_bac"
         ].fillna(0)
 
+    # IVAC Columns handling
+    ivac_cols = [
+        "dnb_taux_reussite",
+        "dnb_va_taux_reussite",
+        "dnb_note_ecrit",
+        "dnb_va_note_ecrit",
+        "dnb_taux_acces",
+        "dnb_part_presents",
+    ]
+    for col in ivac_cols:
+        if col not in gdf.columns:
+            gdf[col] = 0.0
+        else:
+            gdf[col] = pd.to_numeric(gdf[col], errors="coerce").fillna(0.0)
+
     gdf["valeurAjoutee"] = 0.0
 
     # Select columns
@@ -100,6 +115,13 @@ def export_to_sqlite(
         "valeurAjoutee",
         "effectifs",
         "etp_enseignants",
+        # Add IVAC columns
+        "dnb_taux_reussite",
+        "dnb_va_taux_reussite",
+        "dnb_note_ecrit",
+        "dnb_va_note_ecrit",
+        "dnb_taux_acces",
+        "dnb_part_presents",
     ]
 
     rename_map = {

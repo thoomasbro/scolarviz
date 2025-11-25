@@ -123,7 +123,13 @@ function App() {
               reussiteExamen: row['reussiteExamen'] as number,
               valeurAjoutee: row['valeurAjoutee'] as number,
               effectifs: row['effectifs'] as number,
-              personnel: row['personnel'] as number
+              personnel: row['personnel'] as number,
+              dnb_taux_reussite: row['dnb_taux_reussite'] as number,
+              dnb_va_taux_reussite: row['dnb_va_taux_reussite'] as number,
+              dnb_note_ecrit: row['dnb_note_ecrit'] as number,
+              dnb_va_note_ecrit: row['dnb_va_note_ecrit'] as number,
+              dnb_taux_acces: row['dnb_taux_acces'] as number,
+              dnb_part_presents: row['dnb_part_presents'] as number
             }
           });
         }

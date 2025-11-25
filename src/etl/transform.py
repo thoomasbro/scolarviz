@@ -106,8 +106,10 @@ def transform_data(engine):
 
     etablissements = etablissements.merge(eff_latest, on="uai", how="left")
 
-    # 4. Résultats (DNB & BAC)
+    # 4. Résultats (DNB & BAC & IVAC)
     logger.info("Processing Results...")
+
+    # DNB (General success rate)
     dnb = pd.read_sql(
         "SELECT numero_d_etablissement as uai, taux_de_reussite as taux_reussite_dnb, "
         "session FROM dnb",
@@ -115,12 +117,34 @@ def transform_data(engine):
     )
     dnb_latest = get_latest_data(dnb, "uai", "session")[["uai", "taux_reussite_dnb"]]
 
+    # IVAC (Detailed College Indicators)
+    iva_colleges = pd.read_sql(
+        """
+        SELECT 
+            uai, 
+            session,
+            taux_de_reussite_g as dnb_taux_reussite,
+            va_du_taux_de_reussite_g as dnb_va_taux_reussite,
+            note_a_l_ecrit_g as dnb_note_ecrit,
+            va_de_la_note_g as dnb_va_note_ecrit,
+            taux_d_acces_6eme_3eme as dnb_taux_acces,
+            part_presents_3eme_ordinaire_g as dnb_part_presents
+        FROM iva_colleges
+        """,
+        engine,
+    )
+    iva_c_latest = get_latest_data(iva_colleges, "uai", "session").drop(
+        columns=["session"]
+    )
+
+    # BAC (Lycees)
     bac = pd.read_sql(
         "SELECT uai, taux_reu_total as taux_reussite_bac, annee FROM iva_lycees", engine
     )
     bac_latest = get_latest_data(bac, "uai", "annee")[["uai", "taux_reussite_bac"]]
 
     etablissements = etablissements.merge(dnb_latest, on="uai", how="left")
+    etablissements = etablissements.merge(iva_c_latest, on="uai", how="left")
     etablissements = etablissements.merge(bac_latest, on="uai", how="left")
 
     # 5. Personnels

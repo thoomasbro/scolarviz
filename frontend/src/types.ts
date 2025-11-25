@@ -14,6 +14,13 @@ export interface SchoolStats {
   valeurAjoutee: number;
   effectifs: number;
   personnel: number;
+  // IVAC (Colleges)
+  dnb_taux_reussite?: number;
+  dnb_va_taux_reussite?: number;
+  dnb_note_ecrit?: number;
+  dnb_va_note_ecrit?: number;
+  dnb_taux_acces?: number;
+  dnb_part_presents?: number;
 }
 
 export interface School {

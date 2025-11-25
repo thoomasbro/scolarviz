@@ -76,6 +76,40 @@ export const SchoolCard: React.FC<SchoolCardProps> = ({ school, selected, onTogg
           </span>
         </div>
       </div>
+
+      {school.type === SchoolType.COLLEGE && (
+        <div className="mt-4 pt-4 border-t border-slate-100">
+          <h4 className="text-xs font-bold text-slate-500 uppercase mb-2">Détails DNB (Brevet)</h4>
+          <div className="space-y-2 text-xs">
+            <div className="flex justify-between">
+              <span className="text-slate-500">Taux de réussite</span>
+              <span className="font-medium">
+                {school.stats.dnb_taux_reussite}% 
+                <span className={clsx("ml-1", (school.stats.dnb_va_taux_reussite || 0) >= 0 ? "text-green-600" : "text-red-500")}>
+                  ({(school.stats.dnb_va_taux_reussite || 0) > 0 ? '+' : ''}{school.stats.dnb_va_taux_reussite})
+                </span>
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-500">Note à l'écrit</span>
+              <span className="font-medium">
+                {school.stats.dnb_note_ecrit}/20
+                <span className={clsx("ml-1", (school.stats.dnb_va_note_ecrit || 0) >= 0 ? "text-green-600" : "text-red-500")}>
+                  ({(school.stats.dnb_va_note_ecrit || 0) > 0 ? '+' : ''}{school.stats.dnb_va_note_ecrit})
+                </span>
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-500">Accès 6ème → 3ème</span>
+              <span className="font-medium">{school.stats.dnb_taux_acces}%</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-500">Taux de présence</span>
+              <span className="font-medium">{school.stats.dnb_part_presents}%</span>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
