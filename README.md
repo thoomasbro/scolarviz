@@ -29,8 +29,22 @@ Application to visualize French school data and indicators.
     ```
 
 5.  **Run ETL**:
+    The ETL process is divided into two steps: `load` (extract & load raw data) and `transform` (consolidate data).
+    
+    **Run everything (default):**
     ```bash
-    poetry run python src/etl/main.py
+    poetry run python -m etl.main
+    ```
+
+    **Run only Transformation:**
+    > **Note:** Use this if you have already loaded the raw data and only want to update the consolidated `etablissements` table.
+    ```bash
+    poetry run python -m etl.main --step transform
+    ```
+
+    **Run only Load:**
+    ```bash
+    poetry run python -m etl.main --step load
     ```
 
 ## Data Sources

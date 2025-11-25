@@ -1,0 +1,99 @@
+import pandas as pd
+import geopandas as gpd
+import logging
+from sqlalchemy import text
+
+logger = logging.getLogger(__name__)
+
+def get_latest_data(df, group_col, date_col):
+    """
+    Sorts by date and keeps the latest entry for each group.
+    """
+    if df.empty:
+        return df
+        
+    # Convert to datetime to handle mixed types (str vs date)
+    df[date_col] = pd.to_datetime(df[date_col], errors='coerce')
+    
+    # Ensure date column is sortable (handle potential mixed types or NaNs)
+    df = df.sort_values(date_col, ascending=False)
+    return df.drop_duplicates(subset=[group_col])
+
+def transform_data(engine):
+    logger.info("Starting data transformation...")
+
+    # 1. Load Base Data (Geolocalisation)
+    logger.info("Loading geolocalisation...")
+    # Read from PostGIS
+    geo_df = gpd.read_postgis("SELECT * FROM geolocalisation", engine, geom_col="geometry")
+    
+    # Rename/Select columns
+    etablissements = geo_df[[
+        'numero_uai', 'appellation_officielle', 'adresse_uai', 'code_postal_uai', 
+        'libelle_commune', 'libelle_departement', 'libelle_region', 'libelle_academie', 
+        'secteur_public_prive_libe', 'nature_uai_libe', 'latitude', 'longitude', 'geometry'
+    ]].rename(columns={
+        'numero_uai': 'uai',
+        'appellation_officielle': 'nom',
+        'adresse_uai': 'adresse',
+        'code_postal_uai': 'code_postal',
+        'libelle_commune': 'commune',
+        'libelle_departement': 'departement',
+        'libelle_region': 'region',
+        'libelle_academie': 'academie',
+        'secteur_public_prive_libe': 'secteur',
+        'nature_uai_libe': 'type_etablissement'
+    })
+
+    # 2. IPS
+    logger.info("Processing IPS...")
+    ips_ecoles = pd.read_sql("SELECT uai, ips, rentree_scolaire FROM ips_ecoles", engine)
+    ips_colleges = pd.read_sql("SELECT uai, ips, rentree_scolaire FROM ips_colleges", engine)
+    ips_lycees = pd.read_sql("SELECT uai, ips_etab as ips, rentree_scolaire FROM ips_lycees", engine)
+    
+    ips_all = pd.concat([ips_ecoles, ips_colleges, ips_lycees])
+    ips_latest = get_latest_data(ips_all, 'uai', 'rentree_scolaire')[['uai', 'ips']]
+    
+    etablissements = etablissements.merge(ips_latest, on='uai', how='left')
+
+    # 3. Effectifs
+    logger.info("Processing Effectifs...")
+    eff_ecoles = pd.read_sql("SELECT numero_ecole as uai, nombre_total_eleves as effectifs, rentree_scolaire FROM effectifs_ecoles", engine)
+    eff_colleges = pd.read_sql("SELECT numero_college as uai, nombre_eleves_total as effectifs, rentree_scolaire FROM effectifs_colleges", engine)
+    eff_lycees = pd.read_sql("SELECT numero_lycee as uai, nombre_d_eleves as effectifs, rentree_scolaire FROM effectifs_lycees", engine)
+    
+    eff_all = pd.concat([eff_ecoles, eff_colleges, eff_lycees])
+    eff_latest = get_latest_data(eff_all, 'uai', 'rentree_scolaire')[['uai', 'effectifs']]
+    
+    etablissements = etablissements.merge(eff_latest, on='uai', how='left')
+
+    # 4. Résultats (DNB & BAC)
+    logger.info("Processing Results...")
+    dnb = pd.read_sql("SELECT numero_d_etablissement as uai, taux_de_reussite as taux_reussite_dnb, session FROM dnb", engine)
+    dnb_latest = get_latest_data(dnb, 'uai', 'session')[['uai', 'taux_reussite_dnb']]
+    
+    bac = pd.read_sql("SELECT uai, taux_reu_total as taux_reussite_bac, annee FROM iva_lycees", engine)
+    bac_latest = get_latest_data(bac, 'uai', 'annee')[['uai', 'taux_reussite_bac']]
+    
+    etablissements = etablissements.merge(dnb_latest, on='uai', how='left')
+    etablissements = etablissements.merge(bac_latest, on='uai', how='left')
+
+    # 5. Personnels
+    logger.info("Processing Personnels...")
+    p1 = pd.read_sql("SELECT identifiant_de_l_etablissement as uai, etp_d_enseignants_hommes_et_femmes as etp_enseignants, annee_de_la_rentree_scolaire FROM personnels_1d", engine)
+    p2 = pd.read_sql("SELECT identifiant_de_l_etablissement as uai, etp_enseignants_hommes_et_femmes as etp_enseignants, annee_de_la_rentree_scolaire FROM personnels_2d", engine)
+    
+    p_all = pd.concat([p1, p2])
+    p_latest = get_latest_data(p_all, 'uai', 'annee_de_la_rentree_scolaire')[['uai', 'etp_enseignants']]
+    
+    etablissements = etablissements.merge(p_latest, on='uai', how='left')
+
+    # 6. Save
+    logger.info("Saving consolidated table 'etablissements'...")
+    # Drop table if exists to ensure clean write
+    with engine.connect() as conn:
+        conn.execute(text("DROP TABLE IF EXISTS etablissements CASCADE;"))
+        conn.commit()
+        
+    etablissements.to_postgis("etablissements", engine, if_exists='replace', index=False)
+    logger.info("Transformation complete.")
