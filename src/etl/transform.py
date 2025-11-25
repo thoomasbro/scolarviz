@@ -73,7 +73,7 @@ def transform_data(engine):
         "SELECT uai, ips, rentree_scolaire FROM ips_colleges", engine
     )
     ips_lycees = pd.read_sql(
-        "SELECT uai, ips_etab as ips, rentree_scolaire FROM ips_lycees", engine
+        "SELECT uai, ips_voie_gt as ips, rentree_scolaire FROM ips_lycees", engine
     )
 
     ips_all = pd.concat([ips_ecoles, ips_colleges, ips_lycees])
