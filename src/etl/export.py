@@ -101,6 +101,22 @@ def export_to_sqlite(
 
     gdf["valeurAjoutee"] = 0.0
 
+    if "dnb_va_taux_reussite" in gdf.columns:
+        gdf["dnb_va_taux_reussite"] = pd.to_numeric(
+            gdf["dnb_va_taux_reussite"], errors="coerce"
+        )
+        gdf.loc[mask_college, "valeurAjoutee"] = gdf.loc[
+            mask_college, "dnb_va_taux_reussite"
+        ].fillna(0)
+
+    if "bac_va_taux_reussite" in gdf.columns:
+        gdf["bac_va_taux_reussite"] = pd.to_numeric(
+            gdf["bac_va_taux_reussite"], errors="coerce"
+        )
+        gdf.loc[mask_lycee, "valeurAjoutee"] = gdf.loc[
+            mask_lycee, "bac_va_taux_reussite"
+        ].fillna(0)
+
     # Select columns
     cols_to_keep = [
         "uai",
@@ -122,6 +138,7 @@ def export_to_sqlite(
         "dnb_va_note_ecrit",
         "dnb_taux_acces",
         "dnb_part_presents",
+        "commune",
     ]
 
     rename_map = {
@@ -130,6 +147,7 @@ def export_to_sqlite(
         "latitude": "lat",
         "longitude": "lng",
         "etp_enseignants": "personnel",
+        "commune": "city",
     }
 
     df_export = gdf[cols_to_keep].rename(columns=rename_map)

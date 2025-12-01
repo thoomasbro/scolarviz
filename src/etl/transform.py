@@ -152,9 +152,13 @@ def transform_data(engine):
 
     # BAC (Lycees)
     bac = pd.read_sql(
-        "SELECT uai, taux_reu_total as taux_reussite_bac, annee FROM iva_lycees", engine
+        "SELECT uai, taux_reu_total as taux_reussite_bac, "
+        "va_reu_total as bac_va_taux_reussite, annee FROM iva_lycees",
+        engine,
     )
-    bac_latest = get_latest_data(bac, "uai", "annee")[["uai", "taux_reussite_bac"]]
+    bac_latest = get_latest_data(bac, "uai", "annee")[
+        ["uai", "taux_reussite_bac", "bac_va_taux_reussite"]
+    ]
 
     etablissements = etablissements.merge(dnb_latest, on="uai", how="left")
     etablissements = etablissements.merge(iva_c_latest, on="uai", how="left")
