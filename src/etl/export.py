@@ -175,6 +175,49 @@ def export_to_sqlite(
     cursor.execute("CREATE INDEX idx_lat ON schools(lat)")
     cursor.execute("CREATE INDEX idx_lng ON schools(lng)")
 
+    # Create FTS5 table
+    # We use a standard FTS table (not external content) because
+    # our ID is a string (UAI)
+    # and FTS rowid must be an integer. We store the ID as
+    # an UNINDEXED column to join back.
+    logger.info("Creating FTS5 table...")
+    cursor.execute(
+        "CREATE VIRTUAL TABLE schools_fts USING fts5(name, city, id UNINDEXED)"
+    )
+
+    # Populate FTS5 table
+    cursor.execute(
+        "INSERT INTO schools_fts(name, city, id) SELECT name, city, id FROM schools"
+    )
+
+    # Create triggers to keep FTS in sync
+    cursor.execute(
+        """
+        CREATE TRIGGER schools_ai AFTER INSERT ON schools BEGIN
+            INSERT INTO schools_fts(name, city, id) 
+                VALUES (new.name, new.city, new.id);
+        END;
+    """
+    )
+    cursor.execute(
+        """
+        CREATE TRIGGER schools_ad AFTER DELETE ON schools BEGIN
+            INSERT INTO schools_fts(schools_fts, name, city, id) 
+                VALUES('delete', old.name, old.city, old.id);
+        END;
+    """
+    )
+    cursor.execute(
+        """
+        CREATE TRIGGER schools_au AFTER UPDATE ON schools BEGIN
+            INSERT INTO schools_fts(schools_fts, name, city, id) 
+                VALUES('delete', old.name, old.city, old.id);
+            INSERT INTO schools_fts(name, city, id) 
+            VALUES (new.name, new.city, new.id);
+        END;
+    """
+    )
+
     conn.commit()
     conn.close()
 

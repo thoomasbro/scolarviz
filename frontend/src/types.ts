@@ -31,6 +31,7 @@ export interface School {
   address: string;
   lat: number;
   lng: number;
+  city: string;
   stats: SchoolStats;
 }
 

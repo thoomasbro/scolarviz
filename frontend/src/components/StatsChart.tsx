@@ -34,20 +34,20 @@ export const StatsChart: React.FC<StatsChartProps> = ({ schools }) => {
       if (dim.subject === 'Valeur Ajoutée') val = (school.stats.valeurAjoutee + 5) * 10; // Shift range [-5, 5] to [0, 100]
       if (dim.subject === 'Effectifs (Scale)') val = school.stats.effectifs / 10; // Scale down
       if (dim.subject === 'Encadrement') val = school.stats.personnel;
-      
+
       entry[`school_${school.id}`] = val;
     });
     return entry;
   });
 
   return (
-    <div className="w-full h-64">
+    <div className="h-64 w-full">
       <ResponsiveContainer width="100%" height="100%">
         <RadarChart cx="50%" cy="50%" outerRadius="80%" data={chartData}>
           <PolarGrid stroke="#e2e8f0" />
           <PolarAngleAxis dataKey="subject" tick={{ fill: '#64748b', fontSize: 12 }} />
           <PolarRadiusAxis angle={30} domain={[0, 150]} tick={false} axisLine={false} />
-          
+
           {schools.map((school, index) => (
             <Radar
               key={school.id}
@@ -59,7 +59,7 @@ export const StatsChart: React.FC<StatsChartProps> = ({ schools }) => {
             />
           ))}
           <Legend />
-          <Tooltip 
+          <Tooltip
             contentStyle={{ backgroundColor: 'rgba(255, 255, 255, 0.95)', borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)' }}
           />
         </RadarChart>
