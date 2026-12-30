@@ -4,8 +4,8 @@
 - [x] Clarify Project Requirements
 	<!-- Ask for project type, language, and frameworks if not specified. Skip if already provided. -->
     - Project Type: Python ETL
-    - Dependencies: Poetry, Docker (PostgreSQL)
-    - Goal: Load school data into Postgres
+    - Dependencies: Poetry, tippecanoe, Node (Vite/React)
+    - Goal: Build GeoParquet + PMTiles from school data and serve a static app on GitHub Pages
 
 - [x] Scaffold the Project
 	<!--

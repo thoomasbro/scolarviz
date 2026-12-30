@@ -1,15 +1,13 @@
 import os
+from pathlib import Path
 
-from dotenv import load_dotenv
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
-load_dotenv()
+DATA_DIR = Path(os.getenv("SCOLARVIZ_DATA_DIR", PROJECT_ROOT / "data"))
+RAW_DIR = DATA_DIR / "raw"
+ETABLISSEMENTS_PATH = DATA_DIR / "etablissements.parquet"
 
-
-def load_config():
-    return {
-        "postgres_user": os.getenv("POSTGRES_USER", "postgres"),
-        "postgres_password": os.getenv("POSTGRES_PASSWORD", "postgres"),
-        "postgres_db": os.getenv("POSTGRES_DB", "scolarviz"),
-        "postgres_host": os.getenv("POSTGRES_HOST", "localhost"),
-        "postgres_port": os.getenv("POSTGRES_PORT", "5432"),
-    }
+# Fichiers statiques servis par le frontend (GitHub Pages)
+PUBLIC_DATA_DIR = Path(
+    os.getenv("SCOLARVIZ_PUBLIC_DATA_DIR", PROJECT_ROOT / "frontend/public/data")
+)

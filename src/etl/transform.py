@@ -1,8 +1,8 @@
 import logging
+from pathlib import Path
 
 import geopandas as gpd
 import pandas as pd
-from sqlalchemy import text
 
 logger = logging.getLogger(__name__)
 
@@ -35,35 +35,21 @@ def get_latest_data(df, group_col, date_col):
     return df.drop_duplicates(subset=[group_col]).drop(columns=["_sort_key"])
 
 
-def transform_data(engine):
-    logger.info("Starting data transformation...")
+def read_raw(raw_dir: Path, name: str, columns: dict[str, str]) -> pd.DataFrame:
+    """Lit un jeu de données brut en ne gardant (et renommant) que `columns`."""
+    df = pd.read_parquet(raw_dir / f"{name}.parquet", columns=list(columns))
+    return df.rename(columns=columns)
 
-    # 1. Load Base Data (Geolocalisation)
-    logger.info("Loading geolocalisation...")
-    # Read from PostGIS
-    geo_df = gpd.read_postgis(
-        "SELECT * FROM geolocalisation", engine, geom_col="geometry"
-    )
 
-    # Rename/Select columns
-    etablissements = geo_df[
-        [
-            "numero_uai",
-            "appellation_officielle",
-            "adresse_uai",
-            "code_postal_uai",
-            "libelle_commune",
-            "libelle_departement",
-            "libelle_region",
-            "libelle_academie",
-            "secteur_public_prive_libe",
-            "nature_uai_libe",
-            "latitude",
-            "longitude",
-            "geometry",
-        ]
-    ].rename(
-        columns={
+def transform_data(raw_dir: Path, output_path: Path) -> Path:
+    logger.info("Début de la transformation des données...")
+
+    # 1. Données de base (géolocalisation)
+    logger.info("Chargement de la géolocalisation...")
+    etablissements = read_raw(
+        raw_dir,
+        "geolocalisation",
+        {
             "numero_uai": "uai",
             "appellation_officielle": "nom",
             "adresse_uai": "adresse",
@@ -74,42 +60,59 @@ def transform_data(engine):
             "libelle_academie": "academie",
             "secteur_public_prive_libe": "secteur",
             "nature_uai_libe": "type_etablissement",
-        }
+            "latitude": "latitude",
+            "longitude": "longitude",
+        },
     )
 
     # 2. IPS
-    logger.info("Processing IPS...")
-    ips_ecoles = pd.read_sql(
-        "SELECT uai, ips, rentree_scolaire FROM ips_ecoles", engine
-    )
-    ips_colleges = pd.read_sql(
-        "SELECT uai, ips, rentree_scolaire FROM ips_colleges", engine
-    )
-    ips_lycees = pd.read_sql(
-        "SELECT uai, ips_voie_gt as ips, rentree_scolaire FROM ips_lycees", engine
+    logger.info("Traitement des IPS...")
+    ips_cols = {"uai": "uai", "ips": "ips", "rentree_scolaire": "rentree_scolaire"}
+    ips_ecoles = read_raw(raw_dir, "ips_ecoles", ips_cols)
+    ips_colleges = read_raw(raw_dir, "ips_colleges", ips_cols)
+    ips_lycees = read_raw(
+        raw_dir,
+        "ips_lycees",
+        {"uai": "uai", "ips_voie_gt": "ips", "rentree_scolaire": "rentree_scolaire"},
     )
 
     ips_all = pd.concat([ips_ecoles, ips_colleges, ips_lycees])
+    # Selon les sources, l'IPS est publié en texte ou en nombre
+    ips_all["ips"] = pd.to_numeric(
+        ips_all["ips"].astype("string").str.replace(",", "."), errors="coerce"
+    )
     ips_latest = get_latest_data(ips_all, "uai", "rentree_scolaire")[["uai", "ips"]]
 
     etablissements = etablissements.merge(ips_latest, on="uai", how="left")
 
     # 3. Effectifs
-    logger.info("Processing Effectifs...")
-    eff_ecoles = pd.read_sql(
-        "SELECT numero_ecole as uai, nombre_total_eleves as effectifs, "
-        "rentree_scolaire FROM effectifs_ecoles",
-        engine,
+    logger.info("Traitement des effectifs...")
+    eff_ecoles = read_raw(
+        raw_dir,
+        "effectifs_ecoles",
+        {
+            "numero_ecole": "uai",
+            "nombre_total_eleves": "effectifs",
+            "rentree_scolaire": "rentree_scolaire",
+        },
     )
-    eff_colleges = pd.read_sql(
-        "SELECT numero_college as uai, nombre_eleves_total as effectifs, "
-        "rentree_scolaire FROM effectifs_colleges",
-        engine,
+    eff_colleges = read_raw(
+        raw_dir,
+        "effectifs_colleges",
+        {
+            "numero_college": "uai",
+            "nombre_eleves_total": "effectifs",
+            "rentree_scolaire": "rentree_scolaire",
+        },
     )
-    eff_lycees = pd.read_sql(
-        "SELECT numero_lycee as uai, nombre_d_eleves as effectifs, "
-        "rentree_scolaire FROM effectifs_lycees",
-        engine,
+    eff_lycees = read_raw(
+        raw_dir,
+        "effectifs_lycees",
+        {
+            "numero_lycee": "uai",
+            "nombre_d_eleves": "effectifs",
+            "rentree_scolaire": "rentree_scolaire",
+        },
     )
 
     eff_all = pd.concat([eff_ecoles, eff_colleges, eff_lycees])
@@ -119,42 +122,49 @@ def transform_data(engine):
 
     etablissements = etablissements.merge(eff_latest, on="uai", how="left")
 
-    # 4. Résultats (DNB & BAC & IVAC)
-    logger.info("Processing Results...")
+    # 4. Résultats (DNB, BAC et IVAC)
+    logger.info("Traitement des résultats...")
 
-    # DNB (General success rate)
-    dnb = pd.read_sql(
-        "SELECT numero_d_etablissement as uai, taux_de_reussite as taux_reussite_dnb, "
-        "session FROM dnb",
-        engine,
+    dnb = read_raw(
+        raw_dir,
+        "dnb",
+        {
+            "numero_d_etablissement": "uai",
+            "taux_de_reussite": "taux_reussite_dnb",
+            "session": "session",
+        },
     )
     dnb_latest = get_latest_data(dnb, "uai", "session")[["uai", "taux_reussite_dnb"]]
 
-    # IVAC (Detailed College Indicators)
-    iva_colleges = pd.read_sql(
-        """
-        SELECT 
-            uai, 
-            session,
-            taux_de_reussite_g as dnb_taux_reussite,
-            va_du_taux_de_reussite_g as dnb_va_taux_reussite,
-            note_a_l_ecrit_g as dnb_note_ecrit,
-            va_de_la_note_g as dnb_va_note_ecrit,
-            taux_d_acces_6eme_3eme as dnb_taux_acces,
-            part_presents_3eme_ordinaire_g as dnb_part_presents
-        FROM iva_colleges
-        """,
-        engine,
+    # IVAC (indicateurs détaillés des collèges)
+    iva_colleges = read_raw(
+        raw_dir,
+        "iva_colleges",
+        {
+            "uai": "uai",
+            "session": "session",
+            "taux_de_reussite_g": "dnb_taux_reussite",
+            "va_du_taux_de_reussite_g": "dnb_va_taux_reussite",
+            "note_a_l_ecrit_g": "dnb_note_ecrit",
+            "va_de_la_note_g": "dnb_va_note_ecrit",
+            "taux_d_acces_6eme_3eme": "dnb_taux_acces",
+            "part_presents_3eme_ordinaire_total": "dnb_part_presents",
+        },
     )
     iva_c_latest = get_latest_data(iva_colleges, "uai", "session").drop(
         columns=["session"]
     )
 
-    # BAC (Lycees)
-    bac = pd.read_sql(
-        "SELECT uai, taux_reu_total as taux_reussite_bac, "
-        "va_reu_total as bac_va_taux_reussite, annee FROM iva_lycees",
-        engine,
+    # BAC (lycées)
+    bac = read_raw(
+        raw_dir,
+        "iva_lycees",
+        {
+            "uai": "uai",
+            "taux_reu_total": "taux_reussite_bac",
+            "va_reu_total": "bac_va_taux_reussite",
+            "annee": "annee",
+        },
     )
     bac_latest = get_latest_data(bac, "uai", "annee")[
         ["uai", "taux_reussite_bac", "bac_va_taux_reussite"]
@@ -165,18 +175,24 @@ def transform_data(engine):
     etablissements = etablissements.merge(bac_latest, on="uai", how="left")
 
     # 5. Personnels
-    logger.info("Processing Personnels...")
-    p1 = pd.read_sql(
-        "SELECT identifiant_de_l_etablissement as uai, "
-        "etp_d_enseignants_hommes_et_femmes as etp_enseignants, "
-        "annee_de_la_rentree_scolaire FROM personnels_1d",
-        engine,
+    logger.info("Traitement des personnels...")
+    p1 = read_raw(
+        raw_dir,
+        "personnels_1d",
+        {
+            "identifiant_de_l_etablissement": "uai",
+            "etp_d_enseignants_hommes_et_femmes": "etp_enseignants",
+            "annee_de_la_rentree_scolaire": "annee_de_la_rentree_scolaire",
+        },
     )
-    p2 = pd.read_sql(
-        "SELECT identifiant_de_l_etablissement as uai, "
-        "etp_enseignants_hommes_et_femmes as etp_enseignants, "
-        "annee_de_la_rentree_scolaire FROM personnels_2d",
-        engine,
+    p2 = read_raw(
+        raw_dir,
+        "personnels_2d",
+        {
+            "uai": "uai",
+            "etp_enseignants_hommes_et_femmes": "etp_enseignants",
+            "annee_de_la_rentree_scolaire": "annee_de_la_rentree_scolaire",
+        },
     )
 
     p_all = pd.concat([p1, p2])
@@ -186,14 +202,17 @@ def transform_data(engine):
 
     etablissements = etablissements.merge(p_latest, on="uai", how="left")
 
-    # 6. Save
-    logger.info("Saving consolidated table 'etablissements'...")
-    # Drop table if exists to ensure clean write
-    with engine.connect() as conn:
-        conn.execute(text("DROP TABLE IF EXISTS etablissements CASCADE;"))
-        conn.commit()
-
-    etablissements.to_postgis(
-        "etablissements", engine, if_exists="replace", index=False
+    # 6. Enregistrement en GeoParquet
+    etablissements = etablissements.dropna(subset=["latitude", "longitude"])
+    gdf = gpd.GeoDataFrame(
+        etablissements,
+        geometry=gpd.points_from_xy(
+            etablissements["longitude"], etablissements["latitude"]
+        ),
+        crs="EPSG:4326",
     )
-    logger.info("Transformation complete.")
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    gdf.to_parquet(output_path, index=False)
+    logger.info(f"Transformation terminée : {len(gdf)} établissements -> {output_path}")
+    return output_path

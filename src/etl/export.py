@@ -1,5 +1,8 @@
+import json
 import logging
-import sqlite3
+import shutil
+import subprocess
+import tempfile
 from pathlib import Path
 
 import geopandas as gpd
@@ -23,18 +26,18 @@ def clean_percentage(val):
     return 0.0
 
 
-def export_to_sqlite(
-    engine, output_path: str = "frontend/public/etablissements.sqlite"
-):
-    logger.info("Starting export to SQLite...")
+# Attributs embarqués dans les tuiles vectorielles (le détail est lu dans le
+# GeoParquet côté navigateur).
+TILE_PROPERTIES = ["id", "name", "type", "sector"]
 
-    # Read from PostGIS
-    query = "SELECT * FROM etablissements WHERE geometry IS NOT NULL"
-    gdf = gpd.read_postgis(query, engine, geom_col="geometry")
+# En dessous de ce zoom, tippecanoe regroupe les points proches en clusters.
+CLUSTER_MAXZOOM = 9
 
-    logger.info(f"Loaded {len(gdf)} rows from database.")
 
-    # Normalize data (same as before)
+def normalize(gdf: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
+    """Prépare les colonnes attendues par le frontend."""
+    gdf = gdf[gdf.geometry.notna() & ~gdf.geometry.is_empty].copy()
+
     def map_type(nature):
         if not nature:
             return "AUTRE"
@@ -150,75 +153,74 @@ def export_to_sqlite(
         "commune": "city",
     }
 
-    df_export = gdf[cols_to_keep].rename(columns=rename_map)
+    text_cols = {"uai", "nom", "type", "sector", "address", "commune"}
+    numeric_cols = [c for c in cols_to_keep if c not in text_cols]
+    gdf[numeric_cols] = gdf[numeric_cols].apply(pd.to_numeric, errors="coerce")
+    gdf[numeric_cols] = gdf[numeric_cols].astype("float64")
 
-    # Ensure output directory exists
-    output_file = Path(output_path)
-    output_file.parent.mkdir(parents=True, exist_ok=True)
+    return gdf[cols_to_keep + ["geometry"]].rename(columns=rename_map)
 
-    # Remove existing file
-    if output_file.exists():
-        output_file.unlink()
 
-    # Connect to SQLite
-    conn = sqlite3.connect(output_file)
+def write_geojsonseq(gdf: gpd.GeoDataFrame, path: Path) -> None:
+    """Écrit les points en GeoJSON délimité par lignes (entrée de tippecanoe)."""
+    with path.open("w", encoding="utf-8") as f:
+        for row in gdf[TILE_PROPERTIES + ["lng", "lat"]].itertuples(index=False):
+            props = {k: getattr(row, k) for k in TILE_PROPERTIES}
+            feature = {
+                "type": "Feature",
+                "geometry": {"type": "Point", "coordinates": [row.lng, row.lat]},
+                "properties": props,
+            }
+            f.write(json.dumps(feature, ensure_ascii=False) + "\n")
 
-    # Write table
-    df_export.to_sql("schools", conn, index=False)
 
-    # Create standard indexes for bounding box queries
-    # RTree is not supported in the default sql.js build,
-    # so we use standard B-Tree indexes.
-    logger.info("Creating indexes...")
-    cursor = conn.cursor()
+def build_pmtiles(geojsonseq_path: Path, output_path: Path) -> None:
+    tippecanoe = shutil.which("tippecanoe")
+    if tippecanoe is None:
+        raise RuntimeError(
+            "tippecanoe est introuvable : installez-le "
+            "(brew install tippecanoe / apt install tippecanoe)."
+        )
 
-    cursor.execute("CREATE INDEX idx_lat ON schools(lat)")
-    cursor.execute("CREATE INDEX idx_lng ON schools(lng)")
+    cmd = [
+        tippecanoe,
+        "--output",
+        str(output_path),
+        "--force",
+        "--layer=etablissements",
+        "--minimum-zoom=0",
+        "--maximum-zoom=13",
+        "--drop-rate=1",
+        "--cluster-distance=60",
+        f"--cluster-maxzoom={CLUSTER_MAXZOOM}",
+        "--no-tile-size-limit",
+        "--quiet",
+        str(geojsonseq_path),
+    ]
+    logger.info(f"Génération des PMTiles : {' '.join(cmd)}")
+    subprocess.run(cmd, check=True)
 
-    # Create FTS5 table
-    # We use a standard FTS table (not external content) because
-    # our ID is a string (UAI)
-    # and FTS rowid must be an integer. We store the ID as
-    # an UNINDEXED column to join back.
-    logger.info("Creating FTS5 table...")
-    cursor.execute(
-        "CREATE VIRTUAL TABLE schools_fts USING fts5(name, city, id UNINDEXED)"
-    )
 
-    # Populate FTS5 table
-    cursor.execute(
-        "INSERT INTO schools_fts(name, city, id) SELECT name, city, id FROM schools"
-    )
-
-    # Create triggers to keep FTS in sync
-    cursor.execute(
-        """
-        CREATE TRIGGER schools_ai AFTER INSERT ON schools BEGIN
-            INSERT INTO schools_fts(name, city, id) 
-                VALUES (new.name, new.city, new.id);
-        END;
+def export_static(input_path: Path, output_dir: Path) -> None:
     """
-    )
-    cursor.execute(
-        """
-        CREATE TRIGGER schools_ad AFTER DELETE ON schools BEGIN
-            INSERT INTO schools_fts(schools_fts, name, city, id) 
-                VALUES('delete', old.name, old.city, old.id);
-        END;
+    Produit les fichiers statiques servis par GitHub Pages :
+    - etablissements.parquet : GeoParquet complet (recherche et fiches)
+    - etablissements.pmtiles : tuiles vectorielles pour la carte
     """
-    )
-    cursor.execute(
-        """
-        CREATE TRIGGER schools_au AFTER UPDATE ON schools BEGIN
-            INSERT INTO schools_fts(schools_fts, name, city, id) 
-                VALUES('delete', old.name, old.city, old.id);
-            INSERT INTO schools_fts(name, city, id) 
-            VALUES (new.name, new.city, new.id);
-        END;
-    """
-    )
+    logger.info("Début de l'export statique...")
 
-    conn.commit()
-    conn.close()
+    gdf = normalize(gpd.read_parquet(input_path))
+    logger.info(f"{len(gdf)} établissements à exporter.")
 
-    logger.info(f"Exported to SQLite: {output_file}")
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    parquet_path = output_dir / "etablissements.parquet"
+    gdf.to_parquet(parquet_path, index=False, compression="snappy")
+    logger.info(f"GeoParquet exporté : {parquet_path}")
+
+    pmtiles_path = output_dir / "etablissements.pmtiles"
+    with tempfile.TemporaryDirectory() as tmp:
+        geojsonseq_path = Path(tmp) / "etablissements.geojsonl"
+        write_geojsonseq(gdf, geojsonseq_path)
+        build_pmtiles(geojsonseq_path, pmtiles_path)
+    logger.info(f"PMTiles exporté : {pmtiles_path}")

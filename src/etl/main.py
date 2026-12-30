@@ -1,9 +1,9 @@
 import argparse
 import logging
 
+from etl.config import ETABLISSEMENTS_PATH, PUBLIC_DATA_DIR, RAW_DIR
 from etl.constants import DATASETS
-from etl.db import get_db_engine
-from etl.export import export_to_sqlite
+from etl.export import export_static
 from etl.loader import load_dataset
 from etl.transform import transform_data
 
@@ -12,54 +12,42 @@ logger = logging.getLogger(__name__)
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Scolarviz ETL Process")
+    parser = argparse.ArgumentParser(description="ETL Scolarviz")
     parser.add_argument(
         "--step",
         choices=["load", "transform", "export", "all"],
         default="all",
-        help=("Step to run: 'load', 'transform', 'export', or 'all' (default)"),
+        help="Étape à exécuter : 'load', 'transform', 'export' ou 'all' (défaut)",
     )
     args = parser.parse_args()
 
-    logger.info(f"Starting ETL process (Step: {args.step})...")
+    logger.info(f"Démarrage de l'ETL (étape : {args.step})...")
 
     try:
-        engine = get_db_engine()
-
-        # 1. Extract & Load (Staging)
+        # 1. Téléchargement des données brutes (Parquet)
         if args.step in ["load", "all"]:
-            logger.info("--- Starting Extract & Load ---")
+            logger.info("--- Téléchargement ---")
             for name, url in DATASETS.items():
-                logger.info(f"--- Processing {name} ---")
                 try:
-                    load_dataset(name, url, engine)
-                except Exception:
-                    logger.error(
-                        f"Failed to process {name}. Continuing with next dataset."
-                    )
-                    continue
-        else:
-            logger.info("Skipping Extract & Load step.")
+                    load_dataset(name, url, RAW_DIR)
+                except Exception as e:
+                    logger.error(f"Échec du traitement de {name} : {e}. On continue.")
 
-        # 2. Transform (Consolidate)
+        # 2. Consolidation (GeoParquet)
         if args.step in ["transform", "all"]:
-            logger.info("--- Starting Transformation ---")
-            transform_data(engine)
-        else:
-            logger.info("Skipping Transformation step.")
+            logger.info("--- Transformation ---")
+            transform_data(RAW_DIR, ETABLISSEMENTS_PATH)
 
-        # 3. Export (SQLite)
+        # 3. Export statique (GeoParquet + PMTiles)
         if args.step in ["export", "all"]:
-            logger.info("--- Starting Export ---")
-            export_to_sqlite(engine)
-        else:
-            logger.info("Skipping Export step.")
+            logger.info("--- Export ---")
+            export_static(ETABLISSEMENTS_PATH, PUBLIC_DATA_DIR)
 
     except Exception as e:
-        logger.critical(f"ETL process failed: {e}")
+        logger.critical(f"Échec de l'ETL : {e}")
         exit(1)
 
-    logger.info("ETL process completed.")
+    logger.info("ETL terminé.")
 
 
 if __name__ == "__main__":
